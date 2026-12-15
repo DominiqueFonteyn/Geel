@@ -1,0 +1,733 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Gele auto spel</title>
+<meta name="claude:search" content="Arcade-spel in zijaanzicht: voertuigen rijden voorbij op een weg en je drukt op de knop zodra er een gele auto komt. Twee standen: een tijdrit van 60 seconden met punten, reeksen en strafpunten, en een rustige stand zonder klok. Een gele bus of vrachtwagen is geen auto. Lijkt op het autospelletje Punch Buggy of Slug Bug.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* Layout: één kolom met kentekenplaat-merk, scorebord, het wegbeeld en daaronder het bedieningspaneel.
+   Dagzicht, één vaste look: geel is gereserveerd voor de knop en het spel zelf. */
+:root {
+  --page: #DDE4E8;
+  --panel: #F6F8F9;
+  --ink: #1A232D;
+  --muted: #55616D;
+  --line: #BCC7CF;
+  --yellow: #FFC20E;
+  --yellow-ink: #2A2000;
+  --alert: #C9372A;
+  --plate-red: #B4232B;
+  --plate-blue: #1F4FA0;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --font-body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--page); }
+body {
+  background: var(--page);
+  color: var(--ink);
+  font: 400 16px/1.45 var(--font-body);
+  padding-block: 16px 28px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 8px; }
+
+.app { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.plate {
+  display: inline-flex; align-items: stretch; margin: 0;
+  background: #fff; border: 2px solid var(--ink); border-radius: 7px; overflow: hidden;
+  font: 700 28px/1 var(--font-display); letter-spacing: .05em; text-transform: uppercase;
+}
+.plate-eu {
+  background: var(--plate-blue); color: #fff; font-size: 15px; letter-spacing: 0;
+  padding: 0 8px 4px; display: flex; align-items: flex-end;
+}
+.plate-text { color: var(--plate-red); padding: 6px 12px 5px; }
+
+.ghost {
+  background: transparent; border: 1px solid var(--line); border-radius: 999px;
+  padding: 6px 14px; font-size: 14px; font-weight: 600; color: var(--muted);
+}
+.ghost:hover { border-color: var(--ink); color: var(--ink); }
+
+.hud { min-height: 100px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.hud-intro { margin: 0; font-size: 17px; max-width: 62ch; }
+.hud-stats { margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); }
+.cell { padding: 0 14px; border-left: 1px solid var(--line); min-width: 0; }
+.cell:first-child { padding-left: 0; border-left: 0; }
+dt { font: 600 12px/1.2 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+dd { margin: 2px 0 0; font: 700 clamp(34px, 8vw, 48px)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+dd.low { color: var(--alert); }
+.timebar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.timebar.off { visibility: hidden; }
+.timebar i { display: block; height: 100%; width: 100%; background: var(--ink); }
+.timebar i.low { background: var(--alert); }
+
+.stage { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #CFD9DF; }
+canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
+
+.panel { min-height: 150px; padding-bottom: 6px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mode {
+  display: flex; flex-direction: column; gap: 6px; text-align: left; min-height: 108px;
+  background: var(--panel); border: 2px solid var(--ink); border-radius: 12px; padding: 14px 16px;
+}
+.mode:hover { background: #fff; }
+.mode-name {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  font: 800 32px/1 var(--font-display); letter-spacing: .02em; text-transform: uppercase;
+}
+.mode-tag { font: 600 13px var(--font-body); letter-spacing: .04em; text-transform: none; color: var(--muted); }
+.mode-desc { color: var(--muted); font-size: 15px; }
+
+.row { display: flex; gap: 12px; align-items: stretch; flex-wrap: wrap; }
+.play-row { flex-wrap: nowrap; padding-bottom: 6px; }
+.go {
+  flex: 1; min-height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--yellow); color: var(--yellow-ink);
+  border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 6px 0 var(--ink);
+  font: 800 clamp(46px, 13vw, 66px)/1 var(--font-display); letter-spacing: .03em; text-transform: uppercase;
+  transition: transform .06s, box-shadow .06s;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.go:active, .go.hit { transform: translateY(5px); box-shadow: 0 1px 0 var(--ink); }
+.go-hint { display: none; font: 600 12px var(--font-body); letter-spacing: .16em; opacity: .65; margin-top: 2px; }
+@media (hover: hover) { .go-hint { display: block; } }
+.secondary {
+  background: transparent; border: 2px solid var(--ink); border-radius: 12px; padding: 0 18px;
+  font: 700 20px var(--font-display); letter-spacing: .04em; text-transform: uppercase;
+}
+.secondary:hover { background: #fff; }
+.play-row .secondary { width: 92px; }
+.primary {
+  background: var(--ink); color: #fff; border: 2px solid var(--ink); border-radius: 12px;
+  padding: 12px 20px; min-height: 52px; font: 700 22px var(--font-display); letter-spacing: .03em; text-transform: uppercase;
+}
+.over .secondary { min-height: 52px; font-size: 22px; }
+.over-title { margin: 0; font: 800 40px/1 var(--font-display); text-transform: uppercase; }
+.note { margin: 6px 0 14px; color: var(--muted); }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 0 0 16px; }
+.stats div { border-top: 2px solid var(--ink); padding-top: 6px; }
+.stats dd { font-size: 38px; }
+@media (max-width: 560px) {
+  .modes { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .hud-intro { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .go { transition: none; } }
+</style>
+
+<main class="app">
+  <header class="top">
+    <h1 class="plate"><span class="plate-eu" aria-hidden="true">B</span><span class="plate-text">Gele auto</span></h1>
+    <button id="sound" class="ghost" type="button" aria-pressed="true">Geluid aan</button>
+  </header>
+
+  <section class="hud" aria-label="Scorebord">
+    <p class="hud-intro" id="hudIntro">Druk op de knop zodra er een gele auto voorbijkomt. Een gele bus, bestelwagen of vrachtwagen telt niet.</p>
+    <dl class="hud-stats" id="hudStats" hidden>
+      <div class="cell"><dt id="l0"></dt><dd id="v0">0</dd></div>
+      <div class="cell"><dt id="l1"></dt><dd id="v1">0</dd></div>
+      <div class="cell"><dt id="l2"></dt><dd id="v2">0</dd></div>
+    </dl>
+    <div class="timebar off" id="timebar" aria-hidden="true"><i id="timefill"></i></div>
+  </section>
+
+  <div class="stage" id="stage">
+    <canvas id="scene" role="img" aria-label="Zijaanzicht van een weg met voorbijrijdende auto's, bestelwagens, vrachtwagens en bussen"></canvas>
+  </div>
+
+  <section class="panel" id="panel">
+    <div id="panelMenu" class="modes">
+      <button class="mode" type="button" data-mode="timed">
+        <span class="mode-name">Tijdrit <span class="mode-tag" id="bestTag">Beste: 0</span></span>
+        <span class="mode-desc">60 seconden. Punten per gele auto, een reeks geeft een multiplier, een foute druk kost 5 punten.</span>
+      </button>
+      <button class="mode" type="button" data-mode="relaxed">
+        <span class="mode-name">Rustig</span>
+        <span class="mode-desc">Geen klok en geen strafpunten. Kijk mee en tel de gele auto's.</span>
+      </button>
+    </div>
+
+    <div id="panelPlay" hidden>
+      <div class="row play-row">
+        <button id="go" class="go" type="button" aria-label="Gele auto gezien">Geel!<span class="go-hint">of spatiebalk</span></button>
+        <button id="stop" class="secondary" type="button">Stop</button>
+      </div>
+    </div>
+
+    <div id="panelOver" class="over" hidden>
+      <h2 class="over-title" id="overTitle" aria-live="polite"></h2>
+      <p class="note" id="overNote"></p>
+      <dl class="stats" id="overStats"></dl>
+      <div class="row">
+        <button id="again" class="primary" type="button">Opnieuw spelen</button>
+        <button id="toMenu" class="secondary" type="button">Andere stand</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- Vaste waarden ---------- */
+  var W = 1000, H = 560;                       // wereldmaat, los van de pixelgrootte van het scherm
+  var YELLOW = '#FFC20E', ORANGE = '#EE8A2B', CREAM = '#E8DCA6';
+  var NORMAL = ['#C8372D', '#2F5D9B', '#EEF0F2', '#B7BEC6', '#2A2D33', '#3E7B5A', '#6B4C8A'];
+  var TRAILERS = ['#E7EAEC', '#C9D0D6', '#DCE3E8'];
+  var LANES = [
+    { dir: 1,  groundY: 402, scale: 0.82 },    // ver rijvak, rijdt naar rechts
+    { dir: -1, groundY: 482, scale: 1.0 }      // dichtbij rijvak, rijdt naar links
+  ];
+  var TYPES = {
+    hatch: { L: 130, h: 50,  speed: [240, 300] },
+    sedan: { L: 152, h: 48,  speed: [240, 300] },
+    taxi:  { L: 152, h: 57,  speed: [235, 290] },
+    van:   { L: 168, h: 74,  speed: [215, 260] },
+    truck: { L: 270, h: 100, speed: [170, 210] },
+    bus:   { L: 300, h: 92,  speed: [180, 215] }
+  };
+  var TIMED_SECONDS = 60;
+
+  var rnd = function (a, b) { return a + Math.random() * (b - a); };
+  var pick = function (a) { return a[Math.floor(Math.random() * a.length)]; };
+  var lerp = function (a, b, t) { return a + (b - a) * t; };
+
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} }
+  };
+
+  /* ---------- Spelmodel: kent geen tekenwerk ---------- */
+  function Sim() {
+    this.vehicles = []; this.nextId = 1; this.t = 0;
+    this.profile = 'relaxed'; this.mode = 'attract'; this.active = false;
+    this.spawnIn = [0.3, 1.1]; this.sinceYellow = 0; this.elapsed = 0;
+    this.onEvent = function () {};
+    this.resetStats();
+  }
+  Sim.prototype.resetStats = function () {
+    this.score = 0; this.streak = 0; this.found = 0; this.missed = 0; this.wrong = 0; this.timeLeft = TIMED_SECONDS;
+  };
+  Sim.prototype.begin = function (mode) {
+    this.resetStats(); this.mode = mode; this.profile = mode; this.active = true;
+    this.elapsed = 0; this.timeLeft = TIMED_SECONDS;
+    this.sinceYellow = this.params().maxGap - 1.5;   // eerste gele auto komt snel
+    this.spawnIn = [0.2, 0.7];
+  };
+  Sim.prototype.end = function () { this.active = false; this.profile = 'relaxed'; };
+  Sim.prototype.multiplier = function () { return Math.min(5, 1 + Math.floor(this.streak / 3)); };
+  Sim.prototype.params = function () {
+    if (this.profile === 'timed') {
+      var p = Math.min(1, this.elapsed / TIMED_SECONDS);
+      return { interval: lerp(1.9, 0.85, p), speed: lerp(1, 1.7, p), yellow: lerp(0.18, 0.24, p),
+               decoy: lerp(0.05, 0.2, p), tricky: p > 0.35, maxGap: 6 };
+    }
+    return { interval: 2.1, speed: 1, yellow: 0.15, decoy: 0.08, tricky: false, maxGap: 9 };
+  };
+  Sim.prototype.pickDef = function (p) {
+    var forced = this.sinceYellow > p.maxGap, r = Math.random();
+    var type, color, yellowCar = false, trailer = null;
+    if (forced || r < p.yellow) {
+      type = pick(['hatch', 'hatch', 'sedan', 'sedan', 'taxi']); color = YELLOW; yellowCar = true;
+    } else if (r < p.yellow + p.decoy) {
+      var opts = ['van', 'truck', 'bus'];
+      if (p.tricky) opts.push('orangeCar', 'creamCar', 'orangeCar', 'creamCar');
+      var o = pick(opts);
+      if (o === 'orangeCar') { type = pick(['hatch', 'sedan']); color = ORANGE; }
+      else if (o === 'creamCar') { type = pick(['hatch', 'sedan']); color = CREAM; }
+      else { type = o; color = YELLOW; }
+    } else {
+      type = pick(['hatch', 'hatch', 'hatch', 'sedan', 'sedan', 'sedan', 'van', 'truck', 'bus']);
+      color = pick(NORMAL);
+    }
+    if (type === 'truck') trailer = color === YELLOW ? YELLOW : pick(TRAILERS);
+    return { type: type, color: color, yellowCar: yellowCar, trailer: trailer };
+  };
+  Sim.prototype.trySpawn = function (i, p) {
+    var lane = LANES[i], d = this.pickDef(p), spec = TYPES[d.type];
+    var entry = lane.dir > 0 ? -spec.L / 2 - 5 : W + spec.L / 2 + 5;
+    var front = lane.dir > 0 ? entry + spec.L / 2 : entry - spec.L / 2;
+    var leader = null, best = 1e9;
+    for (var k = 0; k < this.vehicles.length; k++) {
+      var v = this.vehicles[k];
+      if (v.lane !== i) continue;
+      var rear = lane.dir > 0 ? v.x - v.L / 2 : v.x + v.L / 2;
+      var gap = lane.dir > 0 ? rear - front : front - rear;
+      if (gap < 90) return false;                       // te dicht op de voorligger
+      if (gap < best) { best = gap; leader = v; }
+    }
+    var sp = rnd(spec.speed[0], spec.speed[1]) * p.speed;
+    if (leader) sp = Math.min(sp, leader.speed);        // haalt de voorligger nooit in
+    this.vehicles.push({
+      id: this.nextId++, lane: i, dir: lane.dir, type: d.type, L: spec.L, h: spec.h,
+      color: d.color, trailer: d.trailer, x: entry, speed: sp,
+      yellowCar: d.yellowCar, claimed: false, claimT: 0, born: this.t
+    });
+    if (d.yellowCar) this.sinceYellow = 0;
+    return true;
+  };
+  Sim.prototype.update = function (dt) {
+    this.t += dt; this.sinceYellow += dt;
+    if (this.active) {
+      this.elapsed += dt;
+      if (this.mode === 'timed') {
+        this.timeLeft = Math.max(0, TIMED_SECONDS - this.elapsed);
+        if (this.timeLeft <= 0) { this.active = false; this.profile = 'relaxed'; this.onEvent('end', {}); }
+      }
+    }
+    var p = this.params(), self = this;
+    for (var k = 0; k < this.vehicles.length; k++) this.vehicles[k].x += this.vehicles[k].dir * this.vehicles[k].speed * dt;
+    this.vehicles = this.vehicles.filter(function (v) {
+      var gone = v.dir > 0 ? v.x - v.L / 2 > W + 10 : v.x + v.L / 2 < -10;
+      if (gone && v.yellowCar && !v.claimed && self.active) {
+        self.missed++; self.streak = 0; self.onEvent('miss', { v: v });
+      }
+      return !gone;
+    });
+    for (var i = 0; i < 2; i++) {
+      this.spawnIn[i] -= dt;
+      if (this.spawnIn[i] <= 0) this.spawnIn[i] = this.trySpawn(i, p) ? p.interval * rnd(0.6, 1.4) : 0.2;
+    }
+  };
+  Sim.prototype.press = function () {
+    if (!this.active) return;
+    var best = null;
+    for (var k = 0; k < this.vehicles.length; k++) {
+      var v = this.vehicles[k];
+      if (v.yellowCar && !v.claimed && v.x > 0 && v.x < W && (!best || v.born < best.born)) best = v;
+    }
+    if (best) {
+      var mult = this.multiplier(), pts = this.mode === 'timed' ? 10 * mult : 0;
+      best.claimed = true; best.claimT = this.t;
+      this.found++; this.streak++; this.score += pts;
+      this.onEvent('claim', { v: best, pts: pts, mult: mult });
+    } else {
+      this.wrong++; this.streak = 0;
+      var pen = 0;
+      if (this.mode === 'timed') { pen = Math.min(5, this.score); this.score -= pen; }
+      this.onEvent('wrong', { pen: pen });
+    }
+  };
+
+  /* ---------- Tekenen: zijaanzicht ---------- */
+  function rr(c, x, y, w, h, r) {
+    c.beginPath(); c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+    c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h); c.lineTo(x + r, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - r); c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
+  }
+  function mulberry(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function wheel(c, x, r, spin) {
+    c.fillStyle = '#14171B'; c.beginPath(); c.arc(x, -r, r, 0, 6.2832); c.fill();
+    c.fillStyle = '#AEB6BD'; c.beginPath(); c.arc(x, -r, r * 0.52, 0, 6.2832); c.fill();
+    c.strokeStyle = '#6A737B'; c.lineWidth = 1.6; c.beginPath();
+    for (var k = 0; k < 3; k++) {
+      var a = spin + k * 2.0944;
+      c.moveTo(x, -r); c.lineTo(x + Math.cos(a) * r * 0.46, -r + Math.sin(a) * r * 0.46);
+    }
+    c.stroke();
+  }
+  function arch(c, x, r) { c.fillStyle = '#1A1D22'; c.beginPath(); c.arc(x, -r, r + 2, Math.PI, 0); c.fill(); }
+
+  function drawCar(c, v, spin) {
+    var L = v.L, hatch = v.type === 'hatch', col = v.color, top = -30;
+    c.fillStyle = col; rr(c, -L / 2, top, L, 21, 7); c.fill();
+    var b0 = hatch ? -L * 0.37 : -L * 0.30, b1 = hatch ? L * 0.17 : L * 0.15;
+    var r0 = hatch ? -L * 0.33 : -L * 0.20, r1 = hatch ? L * 0.04 : L * 0.02, roof = -49;
+    c.beginPath(); c.moveTo(b0, top + 1); c.lineTo(r0, roof); c.lineTo(r1, roof); c.lineTo(b1, top + 1); c.closePath(); c.fill();
+    c.fillStyle = '#9DB4C4'; c.beginPath();
+    c.moveTo(b0 + 6, top - 1); c.lineTo(r0 + 4, roof + 4); c.lineTo(r1 - 3, roof + 4); c.lineTo(b1 - 7, top - 1); c.closePath(); c.fill();
+    c.fillStyle = col; c.fillRect((b0 + b1) / 2 - 2, roof + 3, 4, top - roof - 2);
+    c.fillStyle = '#FFF4C2'; c.fillRect(L / 2 - 6, -27, 6, 5);
+    c.fillStyle = '#B3262B'; c.fillRect(-L / 2, -27, 5, 5);
+    c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(-L / 2 + 6, -12, L - 12, 3);
+    arch(c, -L * 0.3, 11); arch(c, L * 0.3, 11);
+    wheel(c, -L * 0.3, 11, spin); wheel(c, L * 0.3, 11, spin);
+    if (v.type === 'taxi') {
+      var mx = (r0 + r1) / 2;
+      c.fillStyle = '#fff'; rr(c, mx - 10, -57, 20, 8, 2); c.fill();
+      c.fillStyle = '#1A232D'; c.fillRect(mx - 7, -54, 14, 2);
+    }
+  }
+  function drawVan(c, v, spin) {
+    var L = v.L, col = v.color, x0 = -L / 2 + L * 0.66;
+    c.fillStyle = col; rr(c, -L / 2, -74, L * 0.66, 65, 4); c.fill();
+    c.fillRect(x0 - 2, -34, L / 2 - x0 + 2, 25);
+    c.beginPath(); c.moveTo(x0, -34); c.lineTo(x0, -58); c.lineTo(L / 2 - 24, -58); c.lineTo(L / 2 - 3, -34); c.closePath(); c.fill();
+    c.fillStyle = '#9DB4C4'; c.beginPath();
+    c.moveTo(x0 + 5, -36); c.lineTo(x0 + 5, -53); c.lineTo(L / 2 - 26, -53); c.lineTo(L / 2 - 10, -36); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.16)'; c.fillRect(-L / 2 + 4, -14, L - 8, 4); c.fillRect(x0 - 1, -74, 2, 40);
+    c.fillStyle = '#FFF4C2'; c.fillRect(L / 2 - 6, -30, 6, 6);
+    c.fillStyle = '#B3262B'; c.fillRect(-L / 2, -30, 4, 8);
+    arch(c, -L * 0.3, 12); arch(c, L * 0.32, 12);
+    wheel(c, -L * 0.3, 12, spin); wheel(c, L * 0.32, 12, spin);
+  }
+  function drawTruck(c, v, spin) {
+    var L = v.L, x0 = -L / 2 + L * 0.7;
+    c.fillStyle = v.trailer; rr(c, -L / 2, -96, L * 0.68, 84, 3); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.10)'; c.fillRect(-L / 2, -26, L * 0.68, 14); c.fillRect(-L / 2, -62, L * 0.68, 3);
+    c.fillStyle = '#2B3036'; c.fillRect(-L / 2 + 6, -16, L - 12, 6);
+    c.fillStyle = v.color; rr(c, x0 + 2, -62, L / 2 - x0 - 2, 52, 6); c.fill();
+    c.fillStyle = '#9DB4C4'; c.beginPath();
+    c.moveTo(x0 + 8, -54); c.lineTo(L / 2 - 9, -54); c.lineTo(L / 2 - 9, -33); c.lineTo(x0 + 8, -33); c.closePath(); c.fill();
+    c.fillStyle = '#FFF4C2'; c.fillRect(L / 2 - 5, -24, 5, 6);
+    wheel(c, -L * 0.38, 12, spin); wheel(c, -L * 0.27, 12, spin); wheel(c, L * 0.27, 12, spin); wheel(c, L * 0.41, 12, spin);
+  }
+  function drawBus(c, v, spin) {
+    var L = v.L, col = v.color;
+    c.fillStyle = col; rr(c, -L / 2, -88, L, 80, 9); c.fill();
+    c.fillStyle = col === YELLOW ? '#2A2D33' : 'rgba(0,0,0,0.2)'; c.fillRect(-L / 2 + 2, -30, L - 4, 8);
+    c.fillStyle = '#8FA6B6';
+    for (var k = 0; k < 8; k++) c.fillRect(-L / 2 + 14 + k * 30, -80, 24, 28);
+    c.fillStyle = '#A9BDCB'; c.fillRect(L / 2 - 82, -80, 28, 70);
+    c.fillStyle = '#8FA6B6'; rr(c, L / 2 - 44, -80, 36, 36, 4); c.fill();
+    c.fillStyle = '#FFF4C2'; c.fillRect(L / 2 - 6, -26, 6, 6);
+    c.fillStyle = '#B3262B'; c.fillRect(-L / 2, -26, 4, 8);
+    c.fillStyle = 'rgba(0,0,0,0.15)'; c.fillRect(-L * 0.1, -93, 60, 6);
+    arch(c, -L * 0.3, 13); arch(c, L * 0.3, 13);
+    wheel(c, -L * 0.3, 13, spin); wheel(c, L * 0.3, 13, spin);
+  }
+  function drawVehicle(c, v, lane) {
+    c.save();
+    c.translate(v.x, lane.groundY);
+    c.scale(lane.scale * lane.dir, lane.scale);
+    c.fillStyle = 'rgba(0,0,0,0.22)'; c.beginPath(); c.ellipse(0, 2, v.L * 0.52, 5, 0, 0, 6.2832); c.fill();
+    var r = (v.type === 'bus') ? 13 : (v.type === 'van' || v.type === 'truck') ? 12 : 11;
+    var spin = v.dir * v.x / r;
+    if (v.type === 'van') drawVan(c, v, spin);
+    else if (v.type === 'truck') drawTruck(c, v, spin);
+    else if (v.type === 'bus') drawBus(c, v, spin);
+    else drawCar(c, v, spin);
+    c.restore();
+  }
+  function turbine(c, x, baseY, t, phase) {
+    var h = 118;
+    c.fillStyle = '#FFFFFF'; c.strokeStyle = 'rgba(26,35,45,0.18)'; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(x - 3.5, baseY); c.lineTo(x + 3.5, baseY); c.lineTo(x + 1.5, baseY - h); c.lineTo(x - 1.5, baseY - h); c.closePath(); c.fill(); c.stroke();
+    c.save(); c.translate(x, baseY - h); c.rotate(t * 0.7 + phase);
+    for (var i = 0; i < 3; i++) {
+      c.beginPath(); c.moveTo(-2.2, 0); c.lineTo(2.2, 0); c.lineTo(0.8, -64); c.lineTo(-0.8, -64); c.closePath(); c.fill(); c.stroke();
+      c.rotate(2.0944);
+    }
+    c.beginPath(); c.arc(0, 0, 4, 0, 6.2832); c.fill(); c.stroke();
+    c.restore();
+  }
+  function cloud(c, x, y, s) {
+    c.fillStyle = 'rgba(255,255,255,0.78)'; c.beginPath();
+    c.ellipse(x, y, 60 * s, 16 * s, 0, 0, 6.2832); c.ellipse(x - 34 * s, y + 6 * s, 38 * s, 12 * s, 0, 0, 6.2832);
+    c.ellipse(x + 38 * s, y + 5 * s, 42 * s, 13 * s, 0, 0, 6.2832); c.ellipse(x + 6 * s, y - 12 * s, 34 * s, 14 * s, 0, 0, 6.2832); c.fill();
+  }
+
+  var SideView = {
+    id: 'side', cw: 0, ch: 0, back: null, front: null,
+    resize: function (cw, ch) {
+      this.cw = cw; this.ch = ch;
+      this.back = this.layer(cw, ch, this.paintBack);
+      this.front = this.layer(cw, ch, this.paintFront);
+    },
+    layer: function (cw, ch, paint) {
+      var o = document.createElement('canvas'); o.width = cw; o.height = ch;
+      var c = o.getContext('2d'); var k = cw / W; c.setTransform(k, 0, 0, k, 0, 0); paint(c); return o;
+    },
+    paintBack: function (c) {
+      var g = c.createLinearGradient(0, 0, 0, 320);
+      g.addColorStop(0, '#9FB6C8'); g.addColorStop(1, '#DCE6EC');
+      c.fillStyle = g; c.fillRect(0, 0, W, 330);
+      var r = mulberry(7), x = -10;
+      c.fillStyle = '#AFC0CB';
+      while (x < W + 20) {
+        var w = 24 + r() * 46, h = 18 + r() * 46;
+        c.fillRect(x, 304 - h, w, h + 14);
+        if (r() < 0.12) { c.fillRect(x + w * 0.3, 304 - h - 30, 5, 30); }
+        x += w + r() * 6;
+      }
+      c.beginPath(); c.moveTo(598, 270); c.lineTo(610, 214); c.lineTo(622, 270); c.closePath(); c.fill(); c.fillRect(598, 268, 24, 40);
+      c.fillRect(214, 250, 22, 58); c.beginPath(); c.arc(225, 250, 11, Math.PI, 0); c.fill();
+      c.fillRect(246, 258, 22, 50); c.beginPath(); c.arc(257, 258, 11, Math.PI, 0); c.fill();
+    },
+    paintFront: function (c) {
+      var r = mulberry(21), x, i;
+      c.fillStyle = '#98AD8E'; c.beginPath(); c.moveTo(0, 352);
+      for (x = 0; x <= W; x += 10) c.lineTo(x, 300 + Math.sin(x * 0.01) * 8 + Math.sin(x * 0.027) * 5);
+      c.lineTo(W, 352); c.closePath(); c.fill();
+      for (x = 8; x < W; x += 22 + r() * 14) {
+        c.fillStyle = r() < 0.5 ? '#7F9873' : '#728B67';
+        c.beginPath(); c.arc(x, 314 + r() * 10, 11 + r() * 9, 0, 6.2832); c.fill();
+      }
+      c.fillStyle = '#A9BC9A'; c.fillRect(0, 330, W, 22);
+      var lamps = [80, 310, 540, 880];
+      for (i = 0; i < lamps.length; i++) {
+        c.fillStyle = '#7E8A94'; c.fillRect(lamps[i] - 2, 252, 4, 98);
+        c.fillRect(lamps[i], 252, 22, 3); c.fillStyle = '#E9EEF1'; c.fillRect(lamps[i] + 18, 254, 12, 5);
+      }
+      c.fillStyle = '#7E8A94'; c.fillRect(738, 286, 4, 64);
+      c.fillStyle = '#0B4DA2'; rr(c, 686, 232, 108, 56, 5); c.fill();
+      c.strokeStyle = '#fff'; c.lineWidth = 2; rr(c, 691, 237, 98, 46, 3); c.stroke();
+      c.fillStyle = '#fff'; c.textAlign = 'center';
+      c.font = '700 27px "Barlow Condensed", "Arial Narrow", sans-serif'; c.fillText('E40', 740, 262);
+      c.font = '600 14px "Barlow", sans-serif'; c.fillText('Brussel', 740, 277);
+      c.textAlign = 'start';
+      c.fillStyle = '#CBD2D7'; c.fillRect(0, 344, W, 6);
+      c.fillStyle = '#9AA3AA'; for (x = 6; x < W; x += 40) c.fillRect(x, 344, 3, 10);
+      var a = c.createLinearGradient(0, 352, 0, 500); a.addColorStop(0, '#454B53'); a.addColorStop(1, '#50565F');
+      c.fillStyle = a; c.fillRect(0, 352, W, 148);
+      for (i = 0; i < 140; i++) { c.fillStyle = 'rgba(255,255,255,0.05)'; c.fillRect(r() * W, 356 + r() * 138, 2 + r() * 5, 1.5); }
+      c.fillStyle = '#E9ECEA'; c.fillRect(0, 356, W, 4); c.fillRect(0, 490, W, 4);
+      for (x = 10; x < W; x += 90) c.fillRect(x, 440, 50, 4);
+      c.fillStyle = '#9AA0A6'; c.fillRect(0, 500, W, 22);
+      c.fillStyle = '#7A9068'; c.fillRect(0, 522, W, 38);
+      for (i = 0; i < 70; i++) { c.fillStyle = r() < 0.5 ? '#6C8260' : '#8AA076'; c.fillRect(r() * W, 524 + r() * 34, 3, 6 + r() * 4); }
+      for (x = 60; x < W; x += 110) {
+        c.fillStyle = '#fff'; c.fillRect(x, 528, 8, 30);
+        c.fillStyle = '#C0262D'; c.fillRect(x, 534, 8, 7);
+      }
+    },
+    draw: function (c, sim, fx, time, fxState, reduced) {
+      var k = this.cw / W, sx = fxState.shake.x * k, sy = fxState.shake.y * k, i;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.cw, this.ch);
+      c.setTransform(1, 0, 0, 1, sx, sy); c.drawImage(this.back, 0, 0);
+      c.setTransform(k, 0, 0, k, sx, sy);
+      var cl = [[0.00, 70, 1.0, 9], [0.28, 120, 0.8, 7], [0.55, 52, 1.2, 11], [0.8, 108, 0.9, 8]];
+      for (i = 0; i < cl.length; i++) cloud(c, ((cl[i][0] * 1300 + time * cl[i][3]) % 1300) - 150, cl[i][1], cl[i][2]);
+      var tt = reduced ? 0 : time;
+      turbine(c, 120, 304, tt, 0.4); turbine(c, 470, 300, tt, 2.1); turbine(c, 905, 306, tt, 4.0);
+      c.setTransform(1, 0, 0, 1, sx, sy); c.drawImage(this.front, 0, 0);
+      c.setTransform(k, 0, 0, k, sx, sy);
+      for (var ln = 0; ln < 2; ln++) {
+        for (i = 0; i < sim.vehicles.length; i++) if (sim.vehicles[i].lane === ln) drawVehicle(c, sim.vehicles[i], LANES[ln]);
+      }
+      for (i = 0; i < sim.vehicles.length; i++) {
+        var v = sim.vehicles[i]; if (!v.claimed) continue;
+        var lane = LANES[v.lane], s = lane.scale, age = sim.t - v.claimT;
+        var y0 = lane.groundY - (v.h + 10) * s;
+        if (age < 1) {
+          c.globalAlpha = 1 - age; c.lineJoin = 'round';
+          rr(c, v.x - (v.L / 2 + 8) * s, y0, (v.L + 16) * s, (v.h + 16) * s, 10);
+          c.strokeStyle = '#1A232D'; c.lineWidth = 7; c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 3.5; c.stroke();
+          c.globalAlpha = 1;
+        }
+        c.fillStyle = '#2E7D4F'; c.beginPath(); c.arc(v.x, y0 - 14, 11, 0, 6.2832); c.fill();
+        c.strokeStyle = '#fff'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath();
+        c.moveTo(v.x - 5, y0 - 14); c.lineTo(v.x - 1, y0 - 9); c.lineTo(v.x + 6, y0 - 19); c.stroke();
+      }
+      c.textAlign = 'center'; c.lineJoin = 'round';
+      for (i = 0; i < fx.length; i++) {
+        var f = fx[i], p = f.age / f.life;
+        c.globalAlpha = Math.max(0, 1 - p * p);
+        c.font = '800 ' + f.size + 'px "Barlow Condensed", "Arial Narrow", sans-serif';
+        c.lineWidth = 7; c.strokeStyle = f.stroke; c.strokeText(f.text, f.x, f.y - p * 46);
+        c.fillStyle = f.fill; c.fillText(f.text, f.x, f.y - p * 46);
+      }
+      c.globalAlpha = 1; c.textAlign = 'start';
+      if (fxState.flash > 0) {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.fillStyle = 'rgba(201,55,42,' + (fxState.flash * (reduced ? 0.35 : 1)) + ')'; c.fillRect(0, 0, this.cw, this.ch);
+      }
+    }
+  };
+  var VIEWS = { side: SideView };       // nieuwe aanzichten komen hier bij
+  var view = VIEWS.side;
+
+  /* ---------- Geluid ---------- */
+  var audio = {
+    ctx: null, muted: store.get('geleauto.muted', '0') === '1',
+    ensure: function () {
+      if (!this.ctx) { try { var AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ctx = new AC(); } catch (e) {} }
+      if (this.ctx && this.ctx.state === 'suspended') { try { this.ctx.resume().catch(function () {}); } catch (e) {} }
+    },
+    tone: function (f, d, type, vol, to, delay) {
+      if (this.muted || !this.ctx) return;
+      try {
+        var t0 = this.ctx.currentTime + (delay || 0), o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, t0);
+        if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + d);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+        o.connect(g); g.connect(this.ctx.destination); o.start(t0); o.stop(t0 + d + 0.03);
+      } catch (e) {}
+    },
+    claim: function (m) { this.tone(660 + (m - 1) * 70, 0.09, 'triangle', 0.14); this.tone(990 + (m - 1) * 90, 0.15, 'triangle', 0.14, null, 0.08); },
+    wrong: function () { this.tone(170, 0.2, 'square', 0.07, 90); },
+    miss: function () { this.tone(260, 0.16, 'sine', 0.08, 170); },
+    start: function () { this.tone(440, 0.1, 'triangle', 0.1); this.tone(660, 0.14, 'triangle', 0.1, null, 0.09); },
+    end: function () { var s = this; [523, 659, 784, 1047].forEach(function (f, i) { s.tone(f, 0.16, 'triangle', 0.12, null, i * 0.1); }); }
+  };
+  function vibrate(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+  /* ---------- Spelverloop en scherm ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var els = {
+    canvas: $('scene'), stage: $('stage'), intro: $('hudIntro'), stats: $('hudStats'), timebar: $('timebar'), fill: $('timefill'),
+    l: [$('l0'), $('l1'), $('l2')], v: [$('v0'), $('v1'), $('v2')],
+    menu: $('panelMenu'), play: $('panelPlay'), over: $('panelOver'), go: $('go'),
+    overTitle: $('overTitle'), overNote: $('overNote'), overStats: $('overStats'), bestTag: $('bestTag'), sound: $('sound')
+  };
+  var ctx = els.canvas.getContext('2d');
+  var reduced = false;
+  try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+
+  var sim = new Sim();
+  var fx = [], fxState = { shake: { x: 0, y: 0 }, shakeT: 0, flash: 0 };
+  var state = 'menu', result = null, best = parseInt(store.get('geleauto.best', '0'), 10) || 0;
+  var hudCache = ['', '', ''];
+
+  function say(text, x, y, fill, stroke, size) { fx.push({ text: text, x: x, y: y, age: 0, life: 1.1, fill: fill, stroke: stroke, size: size || 40 }); }
+  function clampX(x) { return Math.max(90, Math.min(W - 90, x)); }
+
+  sim.onEvent = function (type, d) {
+    var v = d.v, lane = v ? LANES[v.lane] : null;
+    if (type === 'claim') {
+      say(sim.mode === 'timed' ? '+' + d.pts + (d.mult > 1 ? '  ×' + d.mult : '') : 'Gezien!', clampX(v.x), lane.groundY - (v.h + 38) * lane.scale, YELLOW, '#1A232D', 42);
+      audio.claim(d.mult); vibrate(14);
+    } else if (type === 'wrong') {
+      say(sim.mode === 'timed' ? (d.pen ? '−' + d.pen : 'Mis') : 'Geen gele auto', 500, 240, '#fff', '#C9372A', 44);
+      fxState.flash = sim.mode === 'timed' ? 0.28 : 0.12;
+      if (!reduced) fxState.shakeT = 0.2;
+      audio.wrong(); vibrate(32);
+    } else if (type === 'miss') {
+      say('Gemist', v.dir > 0 ? W - 80 : 80, lane.groundY - 66, '#fff', '#55616D', 34);
+      audio.miss();
+    } else if (type === 'end') {
+      finish();
+    }
+  };
+
+  function resize() {
+    var rect = els.stage.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var cw = Math.max(200, Math.round(rect.width * dpr)), ch = Math.round(cw * H / W);
+    els.canvas.width = cw; els.canvas.height = ch; view.resize(cw, ch, dpr);
+  }
+
+  function show(name) {
+    els.menu.hidden = name !== 'menu'; els.play.hidden = name !== 'play'; els.over.hidden = name !== 'over';
+  }
+  function labelsFor(mode) {
+    var t = mode === 'timed' ? ['Score', 'Reeks', 'Tijd'] : ['Gezien', 'Gemist', 'Fout gedrukt'];
+    for (var i = 0; i < 3; i++) els.l[i].textContent = t[i];
+    hudCache = ['', '', ''];
+  }
+  function setCell(i, val) { if (hudCache[i] !== val) { hudCache[i] = val; els.v[i].textContent = val; } }
+  function updateHud() {
+    if (state === 'menu') return;
+    var s = state === 'over' ? result : sim;
+    if (s.mode === 'timed') {
+      var m = s === sim ? sim.multiplier() : 1;
+      setCell(0, String(s.score));
+      setCell(1, s.streak + (s === sim && m > 1 ? '  ×' + m : ''));
+      var secs = Math.ceil(s.timeLeft);
+      setCell(2, secs + ' s');
+      var low = state === 'playing' && s.timeLeft <= 10;
+      els.v[2].className = low ? 'low' : '';
+      els.fill.style.width = (s.timeLeft / TIMED_SECONDS * 100) + '%';
+      els.fill.className = low ? 'low' : '';
+    } else {
+      setCell(0, String(s.found)); setCell(1, String(s.missed)); setCell(2, String(s.wrong));
+      els.v[2].className = '';
+    }
+  }
+
+  function start(mode) {
+    audio.ensure(); audio.start();
+    sim.begin(mode); result = null; state = 'playing';
+    labelsFor(mode); els.intro.hidden = true; els.stats.hidden = false;
+    els.timebar.className = 'timebar' + (mode === 'timed' ? '' : ' off');
+    els.fill.className = ''; els.v[2].className = '';
+    show('play'); updateHud();
+    try { els.go.focus({ preventScroll: true }); } catch (e) {}
+  }
+  function stat(label, val) { return '<div><dt>' + label + '</dt><dd>' + val + '</dd></div>'; }
+  function finish() {
+    if (state !== 'playing') return;
+    if (sim.active) sim.end();
+    result = { mode: sim.mode, score: sim.score, found: sim.found, missed: sim.missed, wrong: sim.wrong, streak: sim.streak, timeLeft: sim.timeLeft };
+    state = 'over';
+    if (result.mode === 'timed') {
+      var record = result.score > best;
+      if (record) { best = result.score; store.set('geleauto.best', best); }
+      els.bestTag.textContent = 'Beste: ' + best;
+      els.overTitle.textContent = result.timeLeft <= 0 ? 'Tijd is om' : 'Gestopt';
+      els.overNote.textContent = record && result.score > 0 ? 'Nieuw record.' : 'Beste score: ' + best;
+      els.overStats.innerHTML = stat('Score', result.score) + stat('Gevonden', result.found) + stat('Gemist', result.missed) + stat('Fout gedrukt', result.wrong);
+      audio.end();
+    } else {
+      els.overTitle.textContent = 'Gestopt';
+      els.overNote.textContent = 'Zonder klok en zonder punten.';
+      els.overStats.innerHTML = stat('Gezien', result.found) + stat('Gemist', result.missed) + stat('Fout gedrukt', result.wrong);
+    }
+    show('over'); updateHud();
+    try { $('again').focus({ preventScroll: true }); } catch (e) {}
+  }
+  function toMenu() {
+    state = 'menu'; result = null; show('menu');
+    els.intro.hidden = false; els.stats.hidden = true; els.timebar.className = 'timebar off';
+    sim.mode = 'attract';
+  }
+  function press() {
+    if (state !== 'playing') return;
+    sim.press();
+    els.go.classList.add('hit'); setTimeout(function () { els.go.classList.remove('hit'); }, 90);
+  }
+
+  /* ---------- Bediening ---------- */
+  els.go.addEventListener('pointerdown', function (e) { e.preventDefault(); audio.ensure(); press(); });
+  els.go.addEventListener('click', function (e) { if (e.detail === 0) press(); });   // hulpsoftware zonder aanwijzer
+  window.addEventListener('keydown', function (e) {
+    if (state !== 'playing' || e.repeat) return;
+    if (e.code !== 'Space' && e.code !== 'Enter') return;
+    var b = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (b && b.id !== 'go') return;
+    e.preventDefault(); press();
+  });
+  $('stop').addEventListener('click', finish);
+  $('again').addEventListener('click', function () { start(result ? result.mode : 'timed'); });
+  $('toMenu').addEventListener('click', toMenu);
+  els.menu.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.mode') : null;
+    if (b) start(b.getAttribute('data-mode'));
+  });
+  function paintSound() {
+    els.sound.textContent = audio.muted ? 'Geluid uit' : 'Geluid aan';
+    els.sound.setAttribute('aria-pressed', audio.muted ? 'false' : 'true');
+  }
+  els.sound.addEventListener('click', function () { audio.muted = !audio.muted; store.set('geleauto.muted', audio.muted ? '1' : '0'); audio.ensure(); paintSound(); });
+
+  /* ---------- Lus ---------- */
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    sim.update(dt);
+    for (var i = fx.length - 1; i >= 0; i--) { fx[i].age += dt; if (fx[i].age > fx[i].life) fx.splice(i, 1); }
+    if (fxState.shakeT > 0) {
+      fxState.shakeT = Math.max(0, fxState.shakeT - dt);
+      var a = 4 * (fxState.shakeT / 0.2);
+      fxState.shake.x = (Math.random() * 2 - 1) * a; fxState.shake.y = (Math.random() * 2 - 1) * a * 0.6;
+    } else { fxState.shake.x = 0; fxState.shake.y = 0; }
+    if (fxState.flash > 0) fxState.flash = Math.max(0, fxState.flash - dt * 1.4);
+    view.draw(ctx, sim, fx, now / 1000, fxState, reduced);
+    updateHud();
+    requestAnimationFrame(frame);
+  }
+
+  els.bestTag.textContent = 'Beste: ' + best;
+  paintSound();
+  resize();
+  for (var w = 0; w < 90; w++) sim.update(0.1);          // de weg is meteen bevolkt
+  if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(els.stage);
+  else window.addEventListener('resize', resize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(resize);
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
