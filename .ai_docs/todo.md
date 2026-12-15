@@ -15,3 +15,4 @@
 - andere aanzichten bijbouwen (voor, achter, zij)
 - levels inbouwen
 - andere routes kunnen kiezen
+- meerdere rijbanen

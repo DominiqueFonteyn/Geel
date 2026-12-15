@@ -70,6 +70,21 @@ dd.low { color: var(--alert); }
 canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
 
 .panel { min-height: 150px; padding-bottom: 6px; }
+.menu { display: flex; flex-direction: column; gap: 12px; }
+.speed-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.speed-label {
+  font: 600 12px/1.2 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+}
+.speed-group {
+  display: inline-grid; grid-template-columns: repeat(3, 1fr); flex: 1; max-width: 380px;
+  background: var(--panel); border: 2px solid var(--ink); border-radius: 12px; padding: 3px; gap: 3px;
+}
+.speed-btn {
+  background: transparent; border: 0; border-radius: 8px; padding: 8px 12px;
+  font: 700 20px/1 var(--font-display); letter-spacing: .04em; text-transform: uppercase; color: var(--ink);
+}
+.speed-btn:hover { background: #fff; }
+.speed-btn[aria-checked="true"] { background: var(--ink); color: #fff; }
 .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .mode {
   display: flex; flex-direction: column; gap: 6px; text-align: left; min-height: 108px;
@@ -114,6 +129,7 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
 .stats dd { font-size: 38px; }
 @media (max-width: 560px) {
   .modes { grid-template-columns: 1fr; }
+  .speed-group { max-width: none; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .hud-intro { font-size: 16px; }
 }
@@ -141,15 +157,25 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
   </div>
 
   <section class="panel" id="panel">
-    <div id="panelMenu" class="modes">
-      <button class="mode" type="button" data-mode="timed">
-        <span class="mode-name">Tijdrit <span class="mode-tag" id="bestTag">Beste: 0</span></span>
-        <span class="mode-desc">60 seconden. Punten per gele auto, een reeks geeft een multiplier, een foute druk kost 5 punten.</span>
-      </button>
-      <button class="mode" type="button" data-mode="relaxed">
-        <span class="mode-name">Rustig</span>
-        <span class="mode-desc">Geen klok en geen strafpunten. Kijk mee en tel de gele auto's.</span>
-      </button>
+    <div id="panelMenu" class="menu">
+      <div class="speed-bar">
+        <span class="speed-label" id="speedLabel">Tempo</span>
+        <div class="speed-group" id="speedGroup" role="radiogroup" aria-labelledby="speedLabel">
+          <button class="speed-btn" type="button" role="radio" aria-checked="false" data-speed="slow">Traag</button>
+          <button class="speed-btn" type="button" role="radio" aria-checked="true" data-speed="faster">Sneller</button>
+          <button class="speed-btn" type="button" role="radio" aria-checked="false" data-speed="crazy">Gek!</button>
+        </div>
+      </div>
+      <div class="modes">
+        <button class="mode" type="button" data-mode="timed">
+          <span class="mode-name">Tijdrit <span class="mode-tag" id="bestTag">Beste: 0</span></span>
+          <span class="mode-desc">60 seconden. Punten per gele auto, een reeks geeft een multiplier, een foute druk kost 5 punten.</span>
+        </button>
+        <button class="mode" type="button" data-mode="relaxed">
+          <span class="mode-name">Rustig</span>
+          <span class="mode-desc">Geen klok en geen strafpunten. Kijk mee en tel de gele auto's.</span>
+        </button>
+      </div>
     </div>
 
     <div id="panelPlay" hidden>
@@ -192,6 +218,11 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
     truck: { L: 270, h: 100, speed: [170, 210] },
     bus:   { L: 300, h: 92,  speed: [180, 215] }
   };
+  var SPEEDS = {
+    slow:   { label: 'Traag',   speed: 0.75, interval: 1.3,  maxGap: 1.1 },
+    faster: { label: 'Sneller', speed: 1.2,  interval: 0.85, maxGap: 0.9 },
+    crazy:  { label: 'Gek!',    speed: 1.9,  interval: 0.55, maxGap: 0.7 }
+  };
   var TIMED_SECONDS = 60;
 
   var rnd = function (a, b) { return a + Math.random() * (b - a); };
@@ -206,15 +237,25 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
   /* ---------- Spelmodel: kent geen tekenwerk ---------- */
   function Sim() {
     this.vehicles = []; this.nextId = 1; this.t = 0;
-    this.profile = 'relaxed'; this.mode = 'attract'; this.active = false;
+    this.profile = 'relaxed'; this.mode = 'attract'; this.speedId = 'faster'; this.active = false;
     this.spawnIn = [0.3, 1.1]; this.sinceYellow = 0; this.elapsed = 0;
     this.onEvent = function () {};
     this.resetStats();
   }
+  Sim.prototype.speedDef = function () { return SPEEDS[this.speedId] || SPEEDS.faster; };
+  Sim.prototype.setSpeed = function (id) {
+    if (!SPEEDS[id] || id === this.speedId) return;
+    var ratio = SPEEDS[id].speed / this.speedDef().speed;
+    this.speedId = id;
+    for (var k = 0; k < this.vehicles.length; k++) this.vehicles[k].speed *= ratio;
+    var p = this.params();
+    for (var i = 0; i < 2; i++) this.spawnIn[i] = Math.min(this.spawnIn[i], p.interval);
+  };
   Sim.prototype.resetStats = function () {
     this.score = 0; this.streak = 0; this.found = 0; this.missed = 0; this.wrong = 0; this.timeLeft = TIMED_SECONDS;
   };
-  Sim.prototype.begin = function (mode) {
+  Sim.prototype.begin = function (mode, speedId) {
+    if (speedId) this.setSpeed(speedId);
     this.resetStats(); this.mode = mode; this.profile = mode; this.active = true;
     this.elapsed = 0; this.timeLeft = TIMED_SECONDS;
     this.sinceYellow = this.params().maxGap - 1.5;   // eerste gele auto komt snel
@@ -223,12 +264,13 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
   Sim.prototype.end = function () { this.active = false; this.profile = 'relaxed'; };
   Sim.prototype.multiplier = function () { return Math.min(5, 1 + Math.floor(this.streak / 3)); };
   Sim.prototype.params = function () {
+    var s = this.speedDef();
     if (this.profile === 'timed') {
       var p = Math.min(1, this.elapsed / TIMED_SECONDS);
-      return { interval: lerp(1.9, 0.85, p), speed: lerp(1, 1.7, p), yellow: lerp(0.18, 0.24, p),
-               decoy: lerp(0.05, 0.2, p), tricky: p > 0.35, maxGap: 6 };
+      return { interval: lerp(1.9, 0.85, p) * s.interval, speed: lerp(1, 1.7, p) * s.speed, yellow: lerp(0.18, 0.24, p),
+               decoy: lerp(0.05, 0.2, p), tricky: p > 0.35, maxGap: 6 * s.maxGap };
     }
-    return { interval: 2.1, speed: 1, yellow: 0.15, decoy: 0.08, tricky: false, maxGap: 9 };
+    return { interval: 2.1 * s.interval, speed: s.speed, yellow: 0.15, decoy: 0.08, tricky: false, maxGap: 9 * s.maxGap };
   };
   Sim.prototype.pickDef = function (p) {
     var forced = this.sinceYellow > p.maxGap, r = Math.random();
@@ -570,7 +612,7 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
   var els = {
     canvas: $('scene'), stage: $('stage'), intro: $('hudIntro'), stats: $('hudStats'), timebar: $('timebar'), fill: $('timefill'),
     l: [$('l0'), $('l1'), $('l2')], v: [$('v0'), $('v1'), $('v2')],
-    menu: $('panelMenu'), play: $('panelPlay'), over: $('panelOver'), go: $('go'),
+    menu: $('panelMenu'), speedGroup: $('speedGroup'), play: $('panelPlay'), over: $('panelOver'), go: $('go'),
     overTitle: $('overTitle'), overNote: $('overNote'), overStats: $('overStats'), bestTag: $('bestTag'), sound: $('sound')
   };
   var ctx = els.canvas.getContext('2d');
@@ -579,7 +621,16 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
 
   var sim = new Sim();
   var fx = [], fxState = { shake: { x: 0, y: 0 }, shakeT: 0, flash: 0 };
-  var state = 'menu', result = null, best = parseInt(store.get('geleauto.best', '0'), 10) || 0;
+  var speedId = store.get('geleauto.speed', 'faster');
+  if (!SPEEDS[speedId]) speedId = 'faster';
+  sim.speedId = speedId;
+  function getBest(sp) {
+    var v = store.get('geleauto.best.' + sp, null);
+    if (v !== null) return parseInt(v, 10) || 0;
+    return sp === 'faster' ? (parseInt(store.get('geleauto.best', '0'), 10) || 0) : 0;
+  }
+  function setBest(sp, val) { store.set('geleauto.best.' + sp, val); }
+  var state = 'menu', result = null;
   var hudCache = ['', '', ''];
 
   function say(text, x, y, fill, stroke, size) { fx.push({ text: text, x: x, y: y, age: 0, life: 1.1, fill: fill, stroke: stroke, size: size || 40 }); }
@@ -639,7 +690,7 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
 
   function start(mode) {
     audio.ensure(); audio.start();
-    sim.begin(mode); result = null; state = 'playing';
+    sim.begin(mode, speedId); result = null; state = 'playing';
     labelsFor(mode); els.intro.hidden = true; els.stats.hidden = false;
     els.timebar.className = 'timebar' + (mode === 'timed' ? '' : ' off');
     els.fill.className = ''; els.v[2].className = '';
@@ -650,19 +701,21 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
   function finish() {
     if (state !== 'playing') return;
     if (sim.active) sim.end();
-    result = { mode: sim.mode, score: sim.score, found: sim.found, missed: sim.missed, wrong: sim.wrong, streak: sim.streak, timeLeft: sim.timeLeft };
+    result = { mode: sim.mode, speedId: sim.speedId, score: sim.score, found: sim.found, missed: sim.missed, wrong: sim.wrong, streak: sim.streak, timeLeft: sim.timeLeft };
     state = 'over';
+    var spLabel = SPEEDS[result.speedId].label;
     if (result.mode === 'timed') {
+      var best = getBest(result.speedId);
       var record = result.score > best;
-      if (record) { best = result.score; store.set('geleauto.best', best); }
-      els.bestTag.textContent = 'Beste: ' + best;
+      if (record) { best = result.score; setBest(result.speedId, best); }
+      paintSpeed();
       els.overTitle.textContent = result.timeLeft <= 0 ? 'Tijd is om' : 'Gestopt';
-      els.overNote.textContent = record && result.score > 0 ? 'Nieuw record.' : 'Beste score: ' + best;
+      els.overNote.textContent = record && result.score > 0 ? 'Nieuw record (' + spLabel + ').' : 'Tempo: ' + spLabel + ' · Beste score: ' + best;
       els.overStats.innerHTML = stat('Score', result.score) + stat('Gevonden', result.found) + stat('Gemist', result.missed) + stat('Fout gedrukt', result.wrong);
       audio.end();
     } else {
       els.overTitle.textContent = 'Gestopt';
-      els.overNote.textContent = 'Zonder klok en zonder punten.';
+      els.overNote.textContent = 'Zonder klok en zonder punten · Tempo: ' + spLabel + '.';
       els.overStats.innerHTML = stat('Gezien', result.found) + stat('Gemist', result.missed) + stat('Fout gedrukt', result.wrong);
     }
     show('over'); updateHud();
@@ -692,6 +745,23 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
   $('stop').addEventListener('click', finish);
   $('again').addEventListener('click', function () { start(result ? result.mode : 'timed'); });
   $('toMenu').addEventListener('click', toMenu);
+  function paintSpeed() {
+    var btns = els.speedGroup.querySelectorAll('.speed-btn');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].setAttribute('aria-checked', btns[i].getAttribute('data-speed') === speedId ? 'true' : 'false');
+    }
+    els.bestTag.textContent = 'Beste: ' + getBest(speedId);
+  }
+  els.speedGroup.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.speed-btn') : null;
+    if (!b) return;
+    var next = b.getAttribute('data-speed');
+    if (!SPEEDS[next]) return;
+    speedId = next;
+    store.set('geleauto.speed', speedId);
+    sim.setSpeed(speedId);
+    paintSpeed();
+  });
   els.menu.addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('.mode') : null;
     if (b) start(b.getAttribute('data-mode'));
@@ -719,7 +789,7 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
     requestAnimationFrame(frame);
   }
 
-  els.bestTag.textContent = 'Beste: ' + best;
+  paintSpeed();
   paintSound();
   resize();
   for (var w = 0; w < 90; w++) sim.update(0.1);          // de weg is meteen bevolkt
