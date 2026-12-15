@@ -2,7 +2,7 @@
 
 ## Spelregels bijstellen
 
-- tempo aanpassen
+- snelheid van het spel aanpassen
 - puntentelling
 - valstrikken inbouwen, enkele voorbeelden
   - ipv geel moet de speler een patroon herkennen
@@ -16,3 +16,5 @@
 - levels inbouwen
 - andere routes kunnen kiezen
 - meerdere rijbanen
+  - verschillende snelheden per rijbaan
+  - auto's die voorbijsteken
