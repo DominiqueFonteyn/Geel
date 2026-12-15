@@ -76,11 +76,11 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
   font: 600 12px/1.2 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
 }
 .speed-group {
-  display: inline-grid; grid-template-columns: repeat(3, 1fr); flex: 1; max-width: 380px;
+  display: inline-grid; grid-template-columns: repeat(4, 1fr); flex: 1; max-width: 560px;
   background: var(--panel); border: 2px solid var(--ink); border-radius: 12px; padding: 3px; gap: 3px;
 }
 .speed-btn {
-  background: transparent; border: 0; border-radius: 8px; padding: 8px 12px;
+  background: transparent; border: 0; border-radius: 8px; padding: 8px 12px; white-space: nowrap;
   font: 700 20px/1 var(--font-display); letter-spacing: .04em; text-transform: uppercase; color: var(--ink);
 }
 .speed-btn:hover { background: #fff; }
@@ -129,7 +129,7 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
 .stats dd { font-size: 38px; }
 @media (max-width: 560px) {
   .modes { grid-template-columns: 1fr; }
-  .speed-group { max-width: none; }
+  .speed-group { grid-template-columns: repeat(2, 1fr); max-width: none; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .hud-intro { font-size: 16px; }
 }
@@ -164,6 +164,7 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
           <button class="speed-btn" type="button" role="radio" aria-checked="false" data-speed="slow">Traag</button>
           <button class="speed-btn" type="button" role="radio" aria-checked="true" data-speed="faster">Sneller</button>
           <button class="speed-btn" type="button" role="radio" aria-checked="false" data-speed="crazy">Gek!</button>
+          <button class="speed-btn" type="button" role="radio" aria-checked="false" data-speed="nuts">Los d'erover!</button>
         </div>
       </div>
       <div class="modes">
@@ -219,9 +220,10 @@ canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 560; }
     bus:   { L: 300, h: 92,  speed: [180, 215] }
   };
   var SPEEDS = {
-    slow:   { label: 'Traag',   speed: 0.9,  interval: 1.15, maxGap: 1.0 },
-    faster: { label: 'Sneller', speed: 1.5,  interval: 0.7,  maxGap: 0.8 },
-    crazy:  { label: 'Gek!',    speed: 2.35, interval: 0.45, maxGap: 0.6 }
+    slow:   { label: 'Traag',          speed: 0.9,  interval: 1.15, maxGap: 1.0 },
+    faster: { label: 'Sneller',        speed: 1.5,  interval: 0.7,  maxGap: 0.8 },
+    crazy:  { label: 'Gek!',           speed: 2.35, interval: 0.45, maxGap: 0.6 },
+    nuts:   { label: "Los d'erover!",  speed: 3.4,  interval: 0.3,  maxGap: 0.45 }
   };
   var TIMED_SECONDS = 60;
 
